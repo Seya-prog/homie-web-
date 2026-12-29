@@ -119,6 +119,7 @@ export default function AddPropertyPage() {
         center,
         zoom: 4,
         mapId: "d33308f0a48ade0a4dc9cb13",
+        renderingType: window.google.maps.RenderingType?.RASTER,
         disableDefaultUI: true,
         zoomControl: true,
       });

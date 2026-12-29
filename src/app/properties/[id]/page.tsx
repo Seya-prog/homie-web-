@@ -5,6 +5,7 @@ import { use, useEffect, useState, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { getProperty, deleteProperty, updateProperty, createApplication, createViewing, listSeekerApplications } from "@/lib/dataService";
 import useGoogleMaps from "@/hooks/useGoogleMaps";
+import Footer from "@/components/Footer";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyData = any;
@@ -20,6 +21,7 @@ function PropertyLocationMap({ lat, lng, title }: { lat: number, lng: number, ti
         center: pos,
         zoom: 15,
         mapId: "d33308f0a48ade0a4dc9cb13",
+        renderingType: window.google.maps.RenderingType?.RASTER,
         disableDefaultUI: true,
         zoomControl: true,
       });
@@ -482,50 +484,9 @@ export default function PropertyDetailsPage({ params }: { params: Promise<{ id: 
       </main>
 
       {/* Footer */}
-      <footer style={{ backgroundColor: '#002446', color: '#ffffff', marginTop: '96px', padding: '64px 0' }}>
-        <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '0 32px', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '48px' }}>
-          <div>
-            <span className="font-headline" style={{ fontSize: '1.875rem', fontWeight: 900, letterSpacing: '-0.05em', display: 'block', marginBottom: '16px' }}>Homie</span>
-            <p style={{ color: '#87a4cf', fontSize: '14px', lineHeight: '1.6' }}>
-              Redefining property management for the modern era. Elite listings, seamless transitions, and professional concierge services.
-            </p>
-          </div>
-          <div>
-            <h4 style={{ fontWeight: 700, marginBottom: '24px', color: '#f0f1f2' }}>Explore</h4>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '14px', color: '#87a4cf' }}>
-              <li><a href="/listings" style={{ color: 'inherit', textDecoration: 'none' }}>All Listings</a></li>
-              <li><a href="/map-search" style={{ color: 'inherit', textDecoration: 'none' }}>Map Search</a></li>
-              <li><a href="/listings" style={{ color: 'inherit', textDecoration: 'none' }}>Commercial</a></li>
-              <li><a href="/listings" style={{ color: 'inherit', textDecoration: 'none' }}>Residential</a></li>
-            </ul>
-          </div>
-          <div>
-            <h4 style={{ fontWeight: 700, marginBottom: '24px', color: '#f0f1f2' }}>Management</h4>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '14px', color: '#87a4cf' }}>
-              <li><a href="/dashboard" style={{ color: 'inherit', textDecoration: 'none' }}>Owner Portal</a></li>
-              <li><a href="/maintenance" style={{ color: 'inherit', textDecoration: 'none' }}>Maintenance Request</a></li>
-              <li><a href="/leases" style={{ color: 'inherit', textDecoration: 'none' }}>Lease Agreement</a></li>
-              <li><a href="/dashboard" style={{ color: 'inherit', textDecoration: 'none' }}>Reports</a></li>
-            </ul>
-          </div>
-          <div>
-            <h4 style={{ fontWeight: 700, marginBottom: '24px', color: '#f0f1f2' }}>Contact</h4>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '14px', color: '#87a4cf' }}>
-              <li className="flex items-center" style={{ gap: '8px' }}><span className="material-symbols-outlined" style={{ fontSize: '16px' }}>mail</span> hello@homie.et</li>
-              <li className="flex items-center" style={{ gap: '8px' }}><span className="material-symbols-outlined" style={{ fontSize: '16px' }}>phone</span> +251 (0) 911-234567</li>
-              <li className="flex items-center" style={{ gap: '8px' }}><span className="material-symbols-outlined" style={{ fontSize: '16px' }}>location_on</span> Addis Ababa, Ethiopia</li>
-            </ul>
-          </div>
-        </div>
-        <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '0 32px', marginTop: '64px', paddingTop: '32px', borderTop: '1px solid rgba(135,164,207,0.2)', display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#87a4cf' }}>
-          <p>© 2024 Homie Real Estate. All rights reserved.</p>
-          <div className="flex" style={{ gap: '24px' }}>
-            <a href="/listings" style={{ color: 'inherit', textDecoration: 'none' }}>Properties</a>
-            <a href="/map-search" style={{ color: 'inherit', textDecoration: 'none' }}>Map Search</a>
-            <a href="/signup" style={{ color: 'inherit', textDecoration: 'none' }}>Sign Up</a>
-          </div>
-        </div>
-      </footer>
+      <div className="border-t border-surface-container-high mt-16">
+        <Footer />
+      </div>
     </div>
 
       {/* Apply to Rent Modal */}
