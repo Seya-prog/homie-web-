@@ -402,7 +402,32 @@ CREATE POLICY "Reviewers can update their reviews" ON public.reviews
   FOR UPDATE USING (auth.uid() = "reviewerId");
 
 -- ============================================================
--- 15. STORAGE CONFIGURATION
+-- 15. TABLE & SCHEMA GRANTS FOR SUPABASE ROLES
+-- ============================================================
+-- RLS policies only run after PostgreSQL role-level privileges are granted.
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+-- Public read access (row access is controlled by RLS policies above)
+GRANT SELECT ON public.users, public.profiles, public.properties, public.reviews TO anon;
+
+-- Authenticated user access (row access is controlled by RLS policies above)
+GRANT SELECT, INSERT, UPDATE ON public.users TO authenticated;
+GRANT SELECT ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.properties TO authenticated;
+GRANT SELECT, INSERT, DELETE ON public.saved_properties TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.property_viewings TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.property_applications TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.leases TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.maintenance_requests TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.payments TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.messages TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.notifications TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.reviews TO authenticated;
+
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- ============================================================
+-- 16. STORAGE CONFIGURATION
 -- ============================================================
 -- Create public storage bucket for photos and documents
 INSERT INTO storage.buckets (id, name, public)
