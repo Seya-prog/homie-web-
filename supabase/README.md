@@ -30,9 +30,9 @@ If you want to enable Google Sign-In:
 In your project root, create or update `.env.local`:
 
 ```env
-# Supabase Credentials (found in Dashboard -> Project Settings -> API)
+# Supabase Credentials (found in Dashboard -> Project Settings -> API Keys)
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key_here
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key_here
 
 # Google Maps API Key
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
