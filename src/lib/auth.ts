@@ -67,11 +67,31 @@ async function createUserInDB(user: User, role: UserRole, fullName?: string): Pr
 
 async function getUserFromDB(uid: string): Promise<UserProfile | null> {
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("users")
       .select("*")
       .eq("id", uid)
       .maybeSingle();
+
+    // Auto-heal missing public.users profile for authenticated users
+    // (e.g., users who signed up before the trigger or table grants were set up)
+    if (!error && !data) {
+      const { data: authData } = await supabase.auth.getUser();
+      const authUser = authData?.user;
+      if (authUser && authUser.id === uid) {
+        const mapped = mapSupabaseUser(authUser)!;
+        const metaRole: UserRole =
+          authUser.user_metadata?.role === "owner" ? "owner" : "seeker";
+        await createUserInDB(mapped, metaRole, mapped.displayName || undefined);
+        const retry = await supabase
+          .from("users")
+          .select("*")
+          .eq("id", uid)
+          .maybeSingle();
+        data = retry.data;
+        error = retry.error;
+      }
+    }
 
     if (error || !data) return null;
 

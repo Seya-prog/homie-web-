@@ -1,12 +1,50 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabase } from "./supabase";
 
+const verifiedUserIds = new Set<string>();
+
 /**
- * Helper to get currently logged in user ID
+ * Helper to get currently logged in user ID and ensure their public.users profile exists
  */
 async function getAuthUserId(): Promise<string> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Not authenticated");
+
+  if (!verifiedUserIds.has(user.id)) {
+    const { data: existing } = await supabase
+      .from("users")
+      .select("id")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (existing) {
+      verifiedUserIds.add(user.id);
+    } else {
+      const meta = user.user_metadata || {};
+      const displayName =
+        meta.displayName ||
+        meta.full_name ||
+        meta.name ||
+        (user.email ? user.email.split("@")[0] : "User");
+      const role = meta.role === "owner" ? "owner" : "seeker";
+
+      const { error: upsertError } = await supabase.from("users").upsert(
+        {
+          id: user.id,
+          displayName,
+          email: user.email || "",
+          role,
+          photoUrl: meta.avatar_url || meta.photoURL || null,
+          phoneNumber: meta.phone_number || null,
+        },
+        { onConflict: "id" }
+      );
+      if (!upsertError) {
+        verifiedUserIds.add(user.id);
+      }
+    }
+  }
+
   return user.id;
 }
 
