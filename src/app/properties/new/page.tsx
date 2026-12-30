@@ -85,7 +85,7 @@ export default function AddPropertyPage() {
     if (!PlaceAutocompleteCtor) return;
 
     container.innerHTML = "";
-    const placeAutocomplete = new PlaceAutocompleteCtor();
+    const placeAutocomplete = new PlaceAutocompleteCtor({});
     placeAutocomplete.setAttribute("placeholder", "Search for a location...");
     container.appendChild(placeAutocomplete);
 
