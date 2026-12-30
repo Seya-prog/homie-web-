@@ -140,9 +140,15 @@ export async function signUp(
   if (!data.user) throw new Error("Sign up failed: no user returned");
 
   const mappedUser = mapSupabaseUser(data.user)!;
-  await createUserInDB(mappedUser, role, fullName);
-
   const needsEmailConfirmation = !data.session;
+
+  // Only write to public.users directly when a session exists (authenticated role).
+  // When email confirmation is required, data.session is null (anon role) and the
+  // on_auth_user_created DB trigger + login profile auto-heal handle profile creation.
+  if (data.session) {
+    await createUserInDB(mappedUser, role, fullName);
+  }
+
   return { user: mappedUser, needsEmailConfirmation };
 }
 

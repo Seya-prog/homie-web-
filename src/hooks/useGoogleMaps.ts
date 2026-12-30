@@ -9,8 +9,7 @@ function allLibrariesReady(): boolean {
   return !!(
     window.google?.maps?.Map &&
     window.google?.maps?.marker?.AdvancedMarkerElement &&
-    (window.google?.maps?.places?.Autocomplete ||
-      window.google?.maps?.places?.PlaceAutocompleteElement)
+    window.google?.maps?.places?.PlaceAutocompleteElement
   );
 }
 

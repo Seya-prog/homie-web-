@@ -16,6 +16,25 @@ const steps = [
   { num: 4, label: "Publish" },
 ];
 
+interface PlaceAddressComponent {
+  longText?: string | null;
+  shortText?: string | null;
+  types: string[];
+}
+
+interface NewPlaceResult {
+  formattedAddress?: string | null;
+  displayName?: string | null;
+  location?: { lat: () => number; lng: () => number } | null;
+  addressComponents?: PlaceAddressComponent[] | null;
+  fetchFields: (options: { fields: string[] }) => Promise<unknown>;
+}
+
+interface PlaceSelectEvent extends Event {
+  placePrediction?: { toPlace: () => NewPlaceResult };
+  place?: NewPlaceResult;
+}
+
 export default function AddPropertyPage() {
   const { user, role, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -47,8 +66,7 @@ export default function AddPropertyPage() {
   const [latitude, setLatitude] = useState<number | undefined>(undefined);
   const [longitude, setLongitude] = useState<number | undefined>(undefined);
 
-  const autocompleteInputRef = useRef<HTMLInputElement>(null);
-  const autocompleteInitRef = useRef(false);
+  const autocompleteContainerRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<google.maps.Map | null>(null);
   const markerInstanceRef = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
@@ -59,61 +77,83 @@ export default function AddPropertyPage() {
     if (!authLoading && user && role && role !== "owner") router.push("/dashboard");
   }, [authLoading, user, role, router]);
 
-  // Handle Autocomplete
+  // Handle Places API (New) PlaceAutocompleteElement
   useEffect(() => {
-    if (currentStep !== 1) {
-      autocompleteInitRef.current = false;
-      return;
-    }
-    if (authLoading || !user || !mapsLoaded || !autocompleteInputRef.current || autocompleteInitRef.current) return;
-    if (!window.google?.maps?.places?.Autocomplete) return;
+    const container = autocompleteContainerRef.current;
+    if (currentStep !== 1 || authLoading || !user || !mapsLoaded || !container) return;
+    const PlaceAutocompleteCtor = window.google?.maps?.places?.PlaceAutocompleteElement;
+    if (!PlaceAutocompleteCtor) return;
 
-    autocompleteInitRef.current = true;
+    container.innerHTML = "";
+    const placeAutocomplete = new PlaceAutocompleteCtor();
+    placeAutocomplete.setAttribute("placeholder", "Search for a location...");
+    container.appendChild(placeAutocomplete);
 
-    const autocomplete = new window.google.maps.places.Autocomplete(autocompleteInputRef.current, {
-      fields: ['formatted_address', 'geometry', 'address_components', 'name'],
-    });
+    const handlePlaceSelect = async (event: Event) => {
+      try {
+        const selectEvent = event as PlaceSelectEvent;
+        const place = selectEvent.placePrediction
+          ? selectEvent.placePrediction.toPlace()
+          : selectEvent.place;
+        if (!place) return;
 
-    autocomplete.addListener('place_changed', () => {
-      const place = autocomplete.getPlace();
-      if (!place.geometry || !place.geometry.location) return;
+        await place.fetchFields({
+          fields: ["displayName", "formattedAddress", "location", "addressComponents"],
+        });
 
-      const lat = place.geometry.location.lat();
-      const lng = place.geometry.location.lng();
-      setLatitude(lat);
-      setLongitude(lng);
+        if (place.location) {
+          const lat = place.location.lat();
+          const lng = place.location.lng();
+          setLatitude(lat);
+          setLongitude(lng);
 
-      let streetNumber = "";
-      let route = "";
-      let extractedCity = "";
-      let extractedState = "";
-      let extractedZip = "";
+          if (mapInstanceRef.current && markerInstanceRef.current) {
+            const pos = { lat, lng };
+            mapInstanceRef.current.setCenter(pos);
+            mapInstanceRef.current.setZoom(16);
+            markerInstanceRef.current.position = pos;
+          }
+        }
 
-      place.address_components?.forEach(component => {
-        const types = component.types;
-        if (types.includes("street_number")) streetNumber = component.long_name;
-        if (types.includes("route")) route = component.long_name;
-        if (types.includes("locality")) extractedCity = component.long_name;
-        // Also check sublocality for cities like NYC boroughs
-        if (!extractedCity && types.includes("sublocality_level_1")) extractedCity = component.long_name;
-        if (types.includes("administrative_area_level_1")) extractedState = component.short_name;
-        if (types.includes("postal_code")) extractedZip = component.long_name;
-        // Some addresses split postal code into prefix + suffix
-        if (types.includes("postal_code_suffix") && extractedZip) extractedZip += "-" + component.long_name;
-      });
+        let streetNumber = "";
+        let route = "";
+        let extractedCity = "";
+        let extractedState = "";
+        let extractedZip = "";
 
-      setAddress(`${streetNumber} ${route}`.trim() || place.formatted_address || "");
-      if (extractedCity) setCity(extractedCity);
-      if (extractedState) setState(extractedState);
-      if (extractedZip) setZipCode(extractedZip);
+        place.addressComponents?.forEach((component) => {
+          const types = component.types || [];
+          const longVal = component.longText || "";
+          const shortVal = component.shortText || "";
+          if (types.includes("street_number")) streetNumber = longVal;
+          if (types.includes("route")) route = longVal;
+          if (types.includes("locality")) extractedCity = longVal;
+          if (!extractedCity && types.includes("sublocality_level_1")) extractedCity = longVal;
+          if (types.includes("administrative_area_level_1")) extractedState = shortVal || longVal;
+          if (types.includes("postal_code")) extractedZip = longVal;
+          if (types.includes("postal_code_suffix") && extractedZip && longVal) {
+            extractedZip += "-" + longVal;
+          }
+        });
 
-      if (mapInstanceRef.current && markerInstanceRef.current) {
-        const pos = { lat, lng };
-        mapInstanceRef.current.setCenter(pos);
-        mapInstanceRef.current.setZoom(16);
-        markerInstanceRef.current.position = pos;
+        const streetAddress = `${streetNumber} ${route}`.trim();
+        setAddress(streetAddress || place.formattedAddress || place.displayName || "");
+        if (extractedCity) setCity(extractedCity);
+        if (extractedState) setState(extractedState);
+        if (extractedZip) setZipCode(extractedZip);
+      } catch (err) {
+        console.error("Error fetching selected place details:", err);
       }
-    });
+    };
+
+    placeAutocomplete.addEventListener("gmp-select", handlePlaceSelect);
+    placeAutocomplete.addEventListener("gmp-placeselect", handlePlaceSelect);
+
+    return () => {
+      placeAutocomplete.removeEventListener("gmp-select", handlePlaceSelect);
+      placeAutocomplete.removeEventListener("gmp-placeselect", handlePlaceSelect);
+      container.innerHTML = "";
+    };
   }, [mapsLoaded, authLoading, user, currentStep]);
 
   // Init Map
@@ -182,7 +222,14 @@ export default function AddPropertyPage() {
     try {
       let photoUrls: string[] = [];
       if (photoFiles.length > 0) {
-        photoUrls = await uploadPropertyPhotos(photoFiles, "new");
+        try {
+          photoUrls = await uploadPropertyPhotos(photoFiles, "new");
+        } catch (uploadErr) {
+          const errObj = uploadErr as { message?: string; error?: string };
+          throw new Error(
+            `Photo upload failed: ${errObj?.message || errObj?.error || "Check Supabase Storage bucket 'homie-media' and its policies."}`
+          );
+        }
       }
       
       const finalAmenities = [...selectedAmenities];
@@ -206,7 +253,9 @@ export default function AddPropertyPage() {
       router.push("/properties");
     } catch (e) {
       console.error("Failed to publish property:", e);
-      setSubmitError((e as Error)?.message || "Failed to publish property. Please try again.");
+      const errObj = e as { message?: string; details?: string; hint?: string };
+      const msg = [errObj?.message, errObj?.details, errObj?.hint].filter(Boolean).join(" — ");
+      setSubmitError(msg || "Failed to publish property. Please try again.");
       setSubmitting(false);
     }
   };
@@ -401,13 +450,15 @@ export default function AddPropertyPage() {
                     <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g., Sunset Valley Residences" style={{ width: '100%', backgroundColor: '#e7e8e9', border: validationErrors.title ? '2px solid #ba1a1a' : 'none', borderRadius: '8px', padding: '16px', outline: 'none', fontSize: '14px', boxSizing: 'border-box' }} />
                     {renderError('title')}
                   </div>
-                  {/* Address */}
+                  {/* Address Search (Places API New) */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <label style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Search Address</label>
-                    <div style={{ position: 'relative' }}>
-                      <span className="material-symbols-outlined" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#64748b', zIndex: 1, pointerEvents: 'none' }}>search</span>
-                      <input type="text" ref={autocompleteInputRef} value={address} onChange={e => setAddress(e.target.value)} placeholder="Search or enter property address..." style={{ width: '100%', backgroundColor: '#e7e8e9', border: validationErrors.address ? '2px solid #ba1a1a' : 'none', borderRadius: '8px', padding: '16px 16px 16px 48px', outline: 'none', fontSize: '14px', boxSizing: 'border-box' }} />
-                    </div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Search Location</label>
+                    <div ref={autocompleteContainerRef} style={{ width: '100%' }} />
+                  </div>
+                  {/* Street Address (auto-filled by search or entered manually) */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <label style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Street Address</label>
+                    <input type="text" value={address} onChange={e => setAddress(e.target.value)} placeholder="e.g., Bole Road, Building 12" style={{ width: '100%', backgroundColor: '#e7e8e9', border: validationErrors.address ? '2px solid #ba1a1a' : 'none', borderRadius: '8px', padding: '16px', outline: 'none', fontSize: '14px', boxSizing: 'border-box' }} />
                     {renderError('address')}
                   </div>
                   {/* Address preview map */}

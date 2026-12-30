@@ -39,7 +39,9 @@ async function getAuthUserId(): Promise<string> {
         },
         { onConflict: "id" }
       );
-      if (!upsertError) {
+      if (upsertError) {
+        console.error("Failed to auto-create user profile:", upsertError);
+      } else {
         verifiedUserIds.add(user.id);
       }
     }
