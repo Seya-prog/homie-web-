@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useEffect, useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { getProperty, deleteProperty, updateProperty, createApplication, createViewing, listSeekerApplications } from "@/lib/dataService";
 import useGoogleMaps from "@/hooks/useGoogleMaps";
@@ -59,7 +60,8 @@ function PropertyLocationMap({ lat, lng, title }: { lat: number, lng: number, ti
 
 export default function PropertyDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { user, role } = useAuth();
+  const router = useRouter();
+  const { user, role, loading: authLoading } = useAuth();
   const [property, setProperty] = useState<AnyData | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState({ title: "", description: "", monthlyRent: 0 });
@@ -95,9 +97,30 @@ export default function PropertyDetailsPage({ params }: { params: Promise<{ id: 
     }
   }, [user, role, id]);
 
+  const handledActionRef = useRef(false);
+
+  // Open Apply / Tour modal automatically when returning from login with ?action=apply|tour
+  useEffect(() => {
+    if (handledActionRef.current || authLoading || !user || !property || role === 'owner') return;
+    if (user.uid === (property.owner?.id || property.ownerId)) return;
+    const action = new URLSearchParams(window.location.search).get("action");
+    if (action !== "apply" && action !== "tour") return;
+    if (action === "apply" && hasApplied) return;
+    handledActionRef.current = true;
+    const timer = setTimeout(() => {
+      if (action === "apply") {
+        setShowApplyModal(true);
+      } else if (action === "tour") {
+        setShowTourModal(true);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [authLoading, user, property, role, hasApplied]);
+
   if (!property) return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div style={{ width: '48px', height: '48px', border: '4px solid rgba(26, 58, 95, 0.1)', borderTop: '4px solid #1a3a5f', borderRadius: '50%', animation: 'spin 1s linear infinite' }} /></div>;
 
-  const isOwner = user?.uid === property.owner?.id;
+  const ownerId = property.owner?.id || property.ownerId || "";
+  const isOwner = user?.uid === ownerId;
 
   const handleDelete = async () => {
     if (!confirm("Are you sure you want to delete this property?")) return;
@@ -120,41 +143,50 @@ export default function PropertyDetailsPage({ params }: { params: Promise<{ id: 
   };
 
   const handleApplySubmit = async () => {
-    if (!user) { window.location.href = "/login"; return; }
+    if (!user) {
+      router.push(`/login?redirect=${encodeURIComponent(`/properties/${id}?action=apply`)}`);
+      return;
+    }
     if (!applyForm.moveInDate) { alert("Please choose a move-in date."); return; }
     setApplySubmitting(true);
     try {
       await createApplication({
         propertyId: id,
-        ownerId: property.owner?.id || "",
+        ownerId,
         message: applyForm.message,
         moveInDate: applyForm.moveInDate,
         employmentStatus: applyForm.employmentStatus,
         monthlyIncome: applyForm.monthlyIncome ? parseFloat(applyForm.monthlyIncome) : undefined,
       });
       setApplySuccess(true);
-    } catch {
-      alert("Failed to submit application. Please try again.");
+      setHasApplied(true);
+    } catch (err) {
+      console.error("Failed to submit application:", err);
+      alert((err as Error)?.message || "Failed to submit application. Please try again.");
     } finally {
       setApplySubmitting(false);
     }
   };
 
   const handleTourSubmit = async () => {
-    if (!user) { window.location.href = "/login"; return; }
+    if (!user) {
+      router.push(`/login?redirect=${encodeURIComponent(`/properties/${id}?action=tour`)}`);
+      return;
+    }
     if (!tourForm.scheduledDate) { alert("Please choose a date."); return; }
     setTourSubmitting(true);
     try {
       await createViewing({
         propertyId: id,
-        ownerId: property.owner?.id || "",
+        ownerId,
         scheduledDate: tourForm.scheduledDate,
         scheduledTime: tourForm.scheduledTime,
         notes: tourForm.notes,
       });
       setTourSuccess(true);
-    } catch {
-      alert("Failed to schedule tour. Please try again.");
+    } catch (err) {
+      console.error("Failed to schedule tour:", err);
+      alert((err as Error)?.message || "Failed to schedule tour. Please try again.");
     } finally {
       setTourSubmitting(false);
     }
@@ -213,7 +245,9 @@ export default function PropertyDetailsPage({ params }: { params: Promise<{ id: 
                   <span className="material-symbols-outlined" style={{ padding: '8px', color: '#64748b', cursor: 'pointer' }}>notifications</span>
                   <span className="material-symbols-outlined" style={{ padding: '8px', color: '#64748b', cursor: 'pointer' }}>settings</span>
                 </div>
-                <Link href="/properties/new" style={{ backgroundColor: '#002446', color: '#ffffff', padding: '8px 24px', borderRadius: '8px', fontWeight: 700, border: 'none', cursor: 'pointer', textDecoration: 'none', fontSize: '14px' }}>List Property</Link>
+                {role === 'owner' && (
+                  <Link href="/properties/new" style={{ backgroundColor: '#002446', color: '#ffffff', padding: '8px 24px', borderRadius: '8px', fontWeight: 700, border: 'none', cursor: 'pointer', textDecoration: 'none', fontSize: '14px' }}>List Property</Link>
+                )}
               </>
             ) : (
               <div className="flex items-center" style={{ gap: '12px' }}>
@@ -228,7 +262,7 @@ export default function PropertyDetailsPage({ params }: { params: Promise<{ id: 
       <main style={{ maxWidth: '1440px', margin: '0 auto', padding: '48px 32px' }}>
         {/* Breadcrumb */}
         <nav className="flex items-center" style={{ gap: '8px', fontSize: '14px', color: '#73777f', marginBottom: '32px' }}>
-          <Link href="/properties" style={{ color: '#73777f', textDecoration: 'none' }}>Marketplace</Link>
+          <Link href="/listings" style={{ color: '#73777f', textDecoration: 'none' }}>Marketplace</Link>
           <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>chevron_right</span>
           <span style={{ color: '#73777f', textDecoration: 'none' }}>Residential</span>
           <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>chevron_right</span>
@@ -444,11 +478,11 @@ export default function PropertyDetailsPage({ params }: { params: Promise<{ id: 
                          Applied
                        </button>
                      ) : (
-                       <button onClick={() => { if (!user) { window.location.href = '/login'; } else { setShowApplyModal(true); } }} style={{ width: '100%', backgroundColor: '#002446', color: '#ffffff', padding: '16px', borderRadius: '12px', fontWeight: 700, fontSize: '18px', border: 'none', cursor: 'pointer', boxShadow: '0 8px 16px rgba(0,36,70,0.2)', transition: 'all 0.2s' }}>
+                       <button type="button" disabled={authLoading} onClick={() => { if (!user) { router.push(`/login?redirect=${encodeURIComponent(`/properties/${id}?action=apply`)}`); } else { setShowApplyModal(true); } }} style={{ width: '100%', backgroundColor: '#002446', color: '#ffffff', padding: '16px', borderRadius: '12px', fontWeight: 700, fontSize: '18px', border: 'none', cursor: authLoading ? 'wait' : 'pointer', boxShadow: '0 8px 16px rgba(0,36,70,0.2)', transition: 'all 0.2s', opacity: authLoading ? 0.7 : 1 }}>
                          Apply to Rent
                        </button>
                      )}
-                     <button onClick={() => { if (!user) { window.location.href = '/login'; } else { setShowTourModal(true); } }} style={{ width: '100%', backgroundColor: '#fc9430', color: '#663500', padding: '16px', borderRadius: '12px', fontWeight: 700, fontSize: '18px', border: 'none', cursor: 'pointer', transition: 'all 0.2s' }}>
+                     <button type="button" disabled={authLoading} onClick={() => { if (!user) { router.push(`/login?redirect=${encodeURIComponent(`/properties/${id}?action=tour`)}`); } else { setShowTourModal(true); } }} style={{ width: '100%', backgroundColor: '#fc9430', color: '#663500', padding: '16px', borderRadius: '12px', fontWeight: 700, fontSize: '18px', border: 'none', cursor: authLoading ? 'wait' : 'pointer', transition: 'all 0.2s', opacity: authLoading ? 0.7 : 1 }}>
                        Schedule a Tour
                      </button>
                    </div>

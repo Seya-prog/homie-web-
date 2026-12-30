@@ -144,7 +144,7 @@ export async function getProperty(id: string): Promise<any | null> {
   const { data, error } = await supabase
     .from("properties")
     .select(`
-      id, title, description, type, monthlyRent, bedrooms, bathrooms, squareFootage,
+      id, ownerId, title, description, type, monthlyRent, bedrooms, bathrooms, squareFootage,
       address, city, state, zipCode, status, amenities, photos, latitude, longitude,
       petFriendly, parkingSpaces, yearBuilt, createdAt, featured,
       owner:users!ownerId(id, displayName, email, photoUrl, phoneNumber)

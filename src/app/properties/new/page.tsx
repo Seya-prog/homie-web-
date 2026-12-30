@@ -40,6 +40,7 @@ export default function AddPropertyPage() {
   const [monthlyRent, setMonthlyRent] = useState("");
   const [description, setDescription] = useState("");
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string>("");
   const [floor, setFloor] = useState("");
   const [leaseType, setLeaseType] = useState("Gross Lease");
   const [yearBuilt, setYearBuilt] = useState("");
@@ -54,13 +55,17 @@ export default function AddPropertyPage() {
   const mapsLoaded = useGoogleMaps();
 
   useEffect(() => {
-    if (!authLoading && !user) router.push("/login");
+    if (!authLoading && !user) router.push("/login?redirect=/properties/new");
     if (!authLoading && user && role && role !== "owner") router.push("/dashboard");
   }, [authLoading, user, role, router]);
 
   // Handle Autocomplete
   useEffect(() => {
-    if (!mapsLoaded || !autocompleteInputRef.current || autocompleteInitRef.current) return;
+    if (currentStep !== 1) {
+      autocompleteInitRef.current = false;
+      return;
+    }
+    if (authLoading || !user || !mapsLoaded || !autocompleteInputRef.current || autocompleteInitRef.current) return;
     if (!window.google?.maps?.places?.Autocomplete) return;
 
     autocompleteInitRef.current = true;
@@ -109,15 +114,20 @@ export default function AddPropertyPage() {
         markerInstanceRef.current.position = pos;
       }
     });
-  }, [mapsLoaded]);
+  }, [mapsLoaded, authLoading, user, currentStep]);
 
   // Init Map
   useEffect(() => {
-    if (mapsLoaded && mapContainerRef.current && !mapInstanceRef.current && window.google?.maps?.Map && window.google?.maps?.marker?.AdvancedMarkerElement) {
-      const center = { lat: 39.8283, lng: -98.5795 };
+    if (currentStep !== 1) {
+      mapInstanceRef.current = null;
+      markerInstanceRef.current = null;
+      return;
+    }
+    if (!authLoading && user && mapsLoaded && mapContainerRef.current && !mapInstanceRef.current && window.google?.maps?.Map && window.google?.maps?.marker?.AdvancedMarkerElement) {
+      const center = latitude && longitude ? { lat: latitude, lng: longitude } : { lat: 39.8283, lng: -98.5795 };
       const map = new window.google.maps.Map(mapContainerRef.current, {
         center,
-        zoom: 4,
+        zoom: latitude && longitude ? 16 : 4,
         mapId: "d33308f0a48ade0a4dc9cb13",
         renderingType: window.google.maps.RenderingType?.RASTER,
         disableDefaultUI: true,
@@ -141,7 +151,7 @@ export default function AddPropertyPage() {
       });
       markerInstanceRef.current = marker;
     }
-  }, [mapsLoaded]);
+  }, [mapsLoaded, authLoading, user, currentStep, latitude, longitude]);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -154,7 +164,19 @@ export default function AddPropertyPage() {
   };
 
   const handlePublish = async () => {
-    if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
+    setSubmitError("");
+    if (!validateStep(1)) {
+      setCurrentStep(1);
+      return;
+    }
+    if (!validateStep(2)) {
+      setCurrentStep(2);
+      return;
+    }
+    if (!validateStep(3)) {
+      setCurrentStep(3);
+      return;
+    }
     if (!user) return;
     setSubmitting(true);
     try {
@@ -182,7 +204,11 @@ export default function AddPropertyPage() {
       });
       // Navigate to properties list
       router.push("/properties");
-    } catch (e) { console.error(e); setSubmitting(false); }
+    } catch (e) {
+      console.error("Failed to publish property:", e);
+      setSubmitError((e as Error)?.message || "Failed to publish property. Please try again.");
+      setSubmitting(false);
+    }
   };
 
   const residentialTypes = ['Apartment', 'House', 'Condo', 'Townhouse', 'Studio', 'Villa'];
@@ -254,21 +280,22 @@ export default function AddPropertyPage() {
       if (!address.trim()) errors.address = 'Address is required';
       if (!city.trim()) errors.city = 'City is required';
       if (!state.trim()) errors.state = 'State/Region is required';
-      if (!sqft.trim()) errors.sqft = 'Square footage is required';
+      if (!sqft.trim() || Number.isNaN(parseInt(sqft)) || parseInt(sqft) <= 0) errors.sqft = 'Square footage is required';
       if (isCommercial && !floor.trim()) errors.floor = 'Floor number is required';
       if (bedrooms < 1) errors.bedrooms = 'At least 1 required';
       if (bathrooms < 1) errors.bathrooms = 'At least 1 required';
+      if (!description.trim()) errors.description = 'Description is required';
     } else if (step === 2) {
       if (photoFiles.length === 0) errors.photos = 'Upload at least 1 photo';
     } else if (step === 3) {
-      if (!monthlyRent.trim()) errors.monthlyRent = 'Monthly rent is required';
-      if (!description.trim()) errors.description = 'Description is required';
+      if (!monthlyRent.trim() || Number.isNaN(parseFloat(monthlyRent)) || parseFloat(monthlyRent) <= 0) errors.monthlyRent = 'Monthly rent is required';
     }
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
   const handleNextStep = () => {
+    setSubmitError("");
     if (validateStep(currentStep)) {
       setCurrentStep(currentStep + 1);
     }
@@ -314,7 +341,7 @@ export default function AddPropertyPage() {
                 return (
                   <div
                     key={step.num}
-                    onClick={() => setCurrentStep(step.num)}
+                    onClick={() => { setValidationErrors({}); setSubmitError(""); setCurrentStep(step.num); }}
                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer', position: 'relative', zIndex: 10 }}
                   >
                     <div style={{
@@ -355,7 +382,7 @@ export default function AddPropertyPage() {
             {currentStep === 1 && (
               <section style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '32px', transition: 'all 0.3s' }}>
                 <h2 className="font-headline" style={{ fontSize: '1.5rem', fontWeight: 800, color: '#002446', marginBottom: '32px', letterSpacing: '-0.025em' }}>Property Essentials</h2>
-                <form style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
+                <form onSubmit={e => e.preventDefault()} style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
                   {/* Property Category */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <label style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Property Category</label>
@@ -379,8 +406,9 @@ export default function AddPropertyPage() {
                     <label style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Search Address</label>
                     <div style={{ position: 'relative' }}>
                       <span className="material-symbols-outlined" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#64748b', zIndex: 1, pointerEvents: 'none' }}>search</span>
-                      <input type="text" ref={autocompleteInputRef} placeholder="Search for property location..." style={{ width: '100%', backgroundColor: '#e7e8e9', border: 'none', borderRadius: '8px', padding: '16px 16px 16px 48px', outline: 'none', fontSize: '14px', boxSizing: 'border-box' }} />
+                      <input type="text" ref={autocompleteInputRef} value={address} onChange={e => setAddress(e.target.value)} placeholder="Search or enter property address..." style={{ width: '100%', backgroundColor: '#e7e8e9', border: validationErrors.address ? '2px solid #ba1a1a' : 'none', borderRadius: '8px', padding: '16px 16px 16px 48px', outline: 'none', fontSize: '14px', boxSizing: 'border-box' }} />
                     </div>
+                    {renderError('address')}
                   </div>
                   {/* Address preview map */}
                   <div style={{ width: '100%', height: '240px', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#e7e8e9', position: 'relative' }}>
@@ -709,10 +737,18 @@ export default function AddPropertyPage() {
               </div>
             )}
 
+            {/* Error Banner */}
+            {(submitError || Object.keys(validationErrors).length > 0) && (
+              <div style={{ padding: '14px 18px', borderRadius: '10px', backgroundColor: '#ffdad6', color: '#93000a', fontSize: '14px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>error</span>
+                <span>{submitError || `Please complete the required fields: ${Object.values(validationErrors).join(', ')}`}</span>
+              </div>
+            )}
+
             {/* Navigation Controls */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '16px', borderTop: '1px solid #e7e8e9', marginTop: '8px' }}>
               {currentStep > 1 ? (
-                <button onClick={() => setCurrentStep(currentStep - 1)} className="flex items-center" style={{ gap: '8px', padding: '12px 32px', borderRadius: '8px', border: 'none', fontWeight: 700, color: '#002446', backgroundColor: 'transparent', cursor: 'pointer', transition: 'all 0.2s' }}>
+                <button type="button" onClick={() => { setValidationErrors({}); setSubmitError(""); setCurrentStep(currentStep - 1); }} className="flex items-center" style={{ gap: '8px', padding: '12px 32px', borderRadius: '8px', border: 'none', fontWeight: 700, color: '#002446', backgroundColor: 'transparent', cursor: 'pointer', transition: 'all 0.2s' }}>
                   <span className="material-symbols-outlined">arrow_back</span>
                   Back
                 </button>
@@ -720,12 +756,12 @@ export default function AddPropertyPage() {
                 <div />
               )}
               {currentStep < 4 ? (
-                <button onClick={handleNextStep} className="flex items-center font-headline" style={{ gap: '8px', padding: '12px 48px', backgroundColor: '#002446', color: '#ffffff', borderRadius: '8px', fontWeight: 700, border: 'none', cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,36,70,0.2)', transition: 'all 0.2s' }}>
+                <button type="button" onClick={handleNextStep} className="flex items-center font-headline" style={{ gap: '8px', padding: '12px 48px', backgroundColor: '#002446', color: '#ffffff', borderRadius: '8px', fontWeight: 700, border: 'none', cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,36,70,0.2)', transition: 'all 0.2s' }}>
                   Next Step
                   <span className="material-symbols-outlined">arrow_forward</span>
                 </button>
               ) : (
-                <button onClick={handlePublish} disabled={submitting} className="flex items-center font-headline" style={{ gap: '8px', padding: '12px 32px', backgroundColor: submitting ? '#64748b' : '#002446', color: '#ffffff', borderRadius: '8px', fontWeight: 700, border: 'none', cursor: submitting ? 'not-allowed' : 'pointer', boxShadow: '0 4px 12px rgba(0,36,70,0.2)', transition: 'all 0.2s' }}>
+                <button type="button" onClick={handlePublish} disabled={submitting} className="flex items-center font-headline" style={{ gap: '8px', padding: '12px 32px', backgroundColor: submitting ? '#64748b' : '#002446', color: '#ffffff', borderRadius: '8px', fontWeight: 700, border: 'none', cursor: submitting ? 'not-allowed' : 'pointer', boxShadow: '0 4px 12px rgba(0,36,70,0.2)', transition: 'all 0.2s' }}>
                   {submitting ? 'Publishing...' : 'Publish Listing'}
                   {!submitting && <span className="material-symbols-outlined" style={{ fontSize: '18px', fontVariationSettings: "'FILL' 1" }}>rocket_launch</span>}
                   {submitting && <span className="material-symbols-outlined" style={{ fontSize: '18px', animation: 'spin 1s linear infinite' }}>progress_activity</span>}

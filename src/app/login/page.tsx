@@ -1,19 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, signInWithGoogle, createGoogleUserProfile } from "@/lib/auth";
 import { useAuth } from "@/context/AuthContext";
 
-export default function LoginPage() {
+function getSafeRedirect(raw: string | null): string {
+  if (!raw) return "/dashboard";
+  return raw.startsWith("/") && !raw.startsWith("//") ? raw : "/dashboard";
+}
+
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { refreshProfile } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const redirectTo = getSafeRedirect(searchParams.get("redirect"));
+  const signupHref = redirectTo !== "/dashboard" ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : "/signup";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,7 +31,7 @@ export default function LoginPage() {
     try {
       await signIn(email, password);
       await refreshProfile();
-      router.push("/dashboard");
+      router.push(redirectTo);
     } catch (err: unknown) {
       const msg = (err as Error)?.message || "";
       const lower = msg.toLowerCase();
@@ -44,13 +53,13 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const { user, isNewUser } = await signInWithGoogle();
+      const { user, isNewUser } = await signInWithGoogle(redirectTo);
       if (isNewUser && user) {
         // New Google user — default to seeker, they can change later
         await createGoogleUserProfile(user, "seeker");
       }
       await refreshProfile();
-      router.push("/dashboard");
+      router.push(redirectTo);
     } catch (err: unknown) {
       const msg = (err as Error)?.message || "Google sign-in failed.";
       setError(msg);
@@ -183,7 +192,7 @@ export default function LoginPage() {
           <div style={{ marginTop: '32px', textAlign: 'center' }}>
             <p style={{ color: '#43474e', fontSize: '14px' }}>
               Don&apos;t have an account?{' '}
-              <Link href="/signup" style={{ color: '#002446', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px' }}>Sign up</Link>
+              <Link href={signupHref} style={{ color: '#002446', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px' }}>Sign up</Link>
             </p>
           </div>
         </div>
@@ -200,5 +209,13 @@ export default function LoginPage() {
         </div>
       </footer>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div style={{ minHeight: '100vh', backgroundColor: '#f8f9fa' }} />}>
+      <LoginContent />
+    </Suspense>
   );
 }

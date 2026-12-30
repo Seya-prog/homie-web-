@@ -98,9 +98,11 @@ export async function signUp(
   email: string,
   password: string,
   fullName: string,
-  role: UserRole
+  role: UserRole,
+  redirectPath: string = "/dashboard"
 ): Promise<{ user: User; needsEmailConfirmation: boolean }> {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const safeRedirect = redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/dashboard";
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -110,7 +112,7 @@ export async function signUp(
         full_name: fullName,
         role,
       },
-      emailRedirectTo: `${origin}/dashboard`,
+      emailRedirectTo: `${origin}${safeRedirect}`,
     },
   });
 
@@ -136,12 +138,13 @@ export async function signIn(email: string, password: string): Promise<User> {
   return mapSupabaseUser(data.user)!;
 }
 
-export async function signInWithGoogle(): Promise<{ user: User; isNewUser: boolean }> {
+export async function signInWithGoogle(redirectPath: string = "/dashboard"): Promise<{ user: User; isNewUser: boolean }> {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const safeRedirect = redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/dashboard";
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: `${origin}/dashboard`,
+      redirectTo: `${origin}${safeRedirect}`,
     },
   });
 

@@ -1,15 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signUp, signInWithGoogle, createGoogleUserProfile, UserRole } from "@/lib/auth";
 import { useAuth } from "@/context/AuthContext";
 
 type Role = "owner" | "seeker" | null;
 
-export default function SignupPage() {
+function getSafeRedirect(raw: string | null): string {
+  if (!raw) return "/dashboard";
+  return raw.startsWith("/") && !raw.startsWith("//") ? raw : "/dashboard";
+}
+
+function SignupContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { refreshProfile } = useAuth();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedRole, setSelectedRole] = useState<Role>(null);
@@ -19,6 +25,9 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const redirectTo = getSafeRedirect(searchParams.get("redirect"));
+  const loginHref = redirectTo !== "/dashboard" ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,12 +39,12 @@ export default function SignupPage() {
     setError("");
     setLoading(true);
     try {
-      const { needsEmailConfirmation } = await signUp(email, password, fullName, selectedRole as UserRole);
+      const { needsEmailConfirmation } = await signUp(email, password, fullName, selectedRole as UserRole, redirectTo);
       if (needsEmailConfirmation) {
         setStep(3);
       } else {
         await refreshProfile();
-        router.push("/dashboard");
+        router.push(redirectTo);
       }
     } catch (err: unknown) {
       const msg = (err as Error)?.message || "";
@@ -59,12 +68,12 @@ export default function SignupPage() {
     setError("");
     setLoading(true);
     try {
-      const { user, isNewUser } = await signInWithGoogle();
+      const { user, isNewUser } = await signInWithGoogle(redirectTo);
       if (isNewUser && user) {
         await createGoogleUserProfile(user, selectedRole as UserRole);
       }
       await refreshProfile();
-      router.push("/dashboard");
+      router.push(redirectTo);
     } catch (err: unknown) {
       const msg = (err as Error)?.message || "Google sign-in failed.";
       setError(msg);
@@ -170,7 +179,7 @@ export default function SignupPage() {
               <div style={{ marginTop: '48px', textAlign: 'center' }}>
                 <p style={{ fontSize: '14px', color: '#73777f', fontWeight: 500, letterSpacing: '0.05em' }}>
                   ALREADY HAVE AN ACCOUNT?{' '}
-                  <Link href="/login" style={{ color: '#002446', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px' }}>
+                  <Link href={loginHref} style={{ color: '#002446', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px' }}>
                     LOG IN HERE
                   </Link>
                 </p>
@@ -316,7 +325,7 @@ export default function SignupPage() {
               <footer style={{ textAlign: 'center' }}>
                 <p style={{ color: '#43474e', fontWeight: 500 }}>
                   Already have an account?{' '}
-                  <Link href="/login" style={{ color: '#002446', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px' }}>
+                  <Link href={loginHref} style={{ color: '#002446', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px' }}>
                     Sign in
                   </Link>
                 </p>
@@ -372,7 +381,7 @@ export default function SignupPage() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <Link
-                  href="/login"
+                  href={loginHref}
                   style={{
                     display: 'block', width: '100%', padding: '16px',
                     backgroundColor: '#002446', color: '#ffffff',
@@ -405,5 +414,13 @@ export default function SignupPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={<div style={{ minHeight: '100vh', backgroundColor: '#f8f9fa' }} />}>
+      <SignupContent />
+    </Suspense>
   );
 }
